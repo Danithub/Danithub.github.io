@@ -365,9 +365,3 @@ SSO 에이전트를 붙이신다면 `authn()` 같은 호출 뒤에는 `response.
 
 *(이 글은 개인 경험을 정리한 것으로, SSO 에이전트의 동작은 제품과 버전에 따라 다를 수 있습니다.
 실제 적용 시 사용하는 제품의 문서를 확인하세요.)*
-
-## 참고 링크
-
-- [Post/Redirect/Get - Wikipedia](https://en.wikipedia.org/wiki/Post/Redirect/Get)
-- [OAuth 2.0 Form Post Response Mode](https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html)
-- [Jakarta Servlet - HttpServletResponse.sendRedirect](https://jakarta.ee/specifications/servlet/6.0/apidocs/jakarta.servlet/jakarta/servlet/http/httpservletresponse#sendRedirect(java.lang.String))
