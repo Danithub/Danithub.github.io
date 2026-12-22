@@ -1,33 +1,54 @@
 ---
-title: OpenAPI 하나로 백엔드 문서화(Swagger UI)와 프론트 API 클라이언트(Orval)까지 연동
+title: "백엔드 필드명이 바뀌면 프론트가 컴파일 에러로 알게 하기: OpenAPI + Orval 연동"
 date: 2026-09-07
 categories: [Dev, API]
 tags: [openapi, swagger, springdoc, orval, react-query, typescript]
 author: DAN
 ---
 
-> API가 늘어날수록 "문서 따로, 프론트 타입 따로" 관리가 슬슬 어긋나기 시작합니다.
-> OpenAPI 스펙 하나를 단일 계약(single source of truth)으로 두고, 백엔드
-> 문서화(Swagger UI)와 프론트 API 클라이언트(Orval) 자동 생성까지 한 줄기로
-> 잇는 과정을 정리했습니다.
+> 백엔드가 `orderDate`를 `createdAt`으로 바꿨습니다. 프론트 타입을 손으로 적었다면 아무
+> 경고 없이 빌드되고, 화면에서 날짜만 사라집니다. **이 변경이 컴파일 에러로 드러나도록**
+> OpenAPI 스펙 하나로 백엔드와 프론트를 이은 과정을 정리했습니다.
 
-## TL;DR
+스펙에서 필드명을 바꾸고 타입을 다시 생성하면 이렇게 됩니다.
 
-- **OpenAPI 스펙**을 단일 계약으로 두면, 문서와 프론트 타입을 손으로 두 번 적지 않아도 됩니다.
-- 백엔드는 **springdoc**으로 `/v3/api-docs`(OpenAPI JSON)와 Swagger UI가 자동 생성됩니다.
-- 프론트는 **Orval**로 그 스펙에서 TypeScript 타입 + react-query 훅을 자동 생성합니다.
-- 핵심은 **커스텀 mutator**로 기존 axios 인증 인터셉터(JWT 주입, 401 refresh)를 그대로 재사용하는 것.
-- 실전 함정: Security가 Swagger UI를 막는 문제, `baseURL`의 `/api` 중복, 응답 언랩 누락.
+```text
+$ npm run gen:api && npx tsc
+src/OrderDate.tsx(5,23): error TS2339: Property 'orderDate' does not exist on type 'OrderResponse'.
+```
 
-## 목차
+| | 손으로 적을 때 | OpenAPI + Orval |
+|---|---|---|
+| 응답 타입 | 백엔드 DTO를 보고 `interface`를 다시 작성 | `npm run gen:api`로 생성 |
+| API 호출 | URL과 axios 호출을 직접 작성 | react-query 훅까지 생성 |
+| 필드명 변경 | 화면에서 값이 비어야 발견 | **재생성 후 컴파일 에러** |
+| API 문서 | 따로 관리 | Swagger UI가 자동 생성 |
 
-1. 배경과 목표
-2. 백엔드: springdoc으로 OpenAPI + Swagger UI
-3. 프론트엔드: Orval로 타입 + react-query 훅 자동 생성
-4. 겪은 이슈 요약
-5. 최종 개발 워크플로
+주문 날짜를 보여 주는 코드로 비교하면 이렇습니다.
 
-> 이 글의 API 이름, 컨트롤러/타입명은 전부 일반화한 예시입니다.
+```tsx
+// Before: 타입과 URL을 손으로 작성
+interface OrderResponse {
+  id: number;
+  orderDate: string;
+}
+const fetchOrder = (id: number) =>
+  api.get<OrderResponse>(`/orders/${id}`).then((res) => res.data);
+
+const { data } = useQuery({ queryKey: ['order', id], queryFn: () => fetchOrder(id) });
+```
+
+```tsx
+// After: 생성된 훅을 import
+import { useDetail } from './api/generated/order-controller/order-controller';
+
+const { data } = useDetail(id);
+```
+
+기존 axios의 JWT 주입과 401 재발급도 그대로 씁니다. 방법은 [3-2](#3-2-핵심-커스텀-mutator로-기존-인증-인터셉터-재사용)에 있습니다.
+
+> 이 글의 API 이름, 컨트롤러/타입명은 전부 일반화한 예시입니다. 위 에러는 샘플 스펙과
+> Orval 7.13.2로 재현한 출력입니다.
 {: .prompt-info }
 
 ## 1. 배경과 목표
@@ -247,3 +268,15 @@ import type { CreateOrderRequest } from '../api/generated/model/createOrderReque
 스펙이 곧 코드가 되므로, API가 바뀌면 프론트 재생성 시 **타입 에러로 즉시
 드러납니다.** "문서 따로, 프론트 타입 따로" 관리에서 벗어난 것이 이번 작업의 가장
 큰 수확이었습니다.
+
+## 6. 아직 남은 숙제
+
+재생성을 깜빡하면 컴파일 에러도 나지 않습니다. `npm run gen:api`를 사람이 실행하는 한,
+스펙과 생성 코드가 어긋날 틈이 남습니다. CI에서 다시 생성해 차이가 있으면 빌드를 실패시키는
+방법이 있습니다.
+
+여러분은 생성된 코드를 **저장소에 커밋**하시나요, 아니면 **빌드할 때마다 생성**하시나요?
+어떤 이유로 고르셨는지 댓글로 알려 주세요.
+
+이미 운영 중인 시스템에 도입하는 방법은
+[신규 프로젝트부터 n년 된 레거시까지]({% post_url 2026-09-08-openapi-orval-adoption-guide %})에 정리했습니다.
